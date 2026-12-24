@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spice Villa — Smart QR Restaurant System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0b0f14; color: #f4f4f5; margin: 0; padding: 0; overflow-x: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .lang-ur .rtl-box { direction: rtl; text-align: right; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.9); } }
+    .live-dot { animation: pulseDot 1.6s infinite; }
+
+    /* GUEST MODE: hide staff header completely */
+    body.guest-mode header { display: none !important; }
+    body.guest-mode main { padding-top: 1rem !important; }
+
+    @media (max-width: 480px) {
+      .view-btn { padding: 0.35rem 0.55rem !important; font-size: 11px !important; }
+      header { padding-left: 0.65rem !important; padding-right: 0.65rem !important; }
+      main { padding-left: 0.65rem !important; padding-right: 0.65rem !important; }
+      #item-modal > div, #confirm-modal > div, #pin-modal > div { padding: 1rem !important; border-radius: 1.25rem !important; }
+    }
+    #print-receipt-area { display: none; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-receipt-area, #print-receipt-area * { visibility: visible !important; }
+      #print-receipt-area {
+        display: block !important; position: fixed; inset: 0;
+        background: #ffffff !important; color: #000000 !important;
+        padding: 16px; font-family: 'Courier New', Courier, monospace;
+        width: 80mm; max-width: 100%; margin: 0 auto; z-index: 99999;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP SWITCHER BAR (Hidden in Guest Mode) -->
+  <header class="sticky top-0 z-40 bg-[#0b0f14]/95 backdrop-blur-md border-b border-zinc-800/90 px-3 sm:px-5 py-2.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div id="brand-logo-badge" class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-zinc-950 font-black text-sm shadow-lg shadow-amber-500/20 cursor-pointer select-none">SV</div>
+        <div class="leading-tight">
+          <div id="brand-header-name" class="text-sm font-extrabold text-white tracking-tight">Spice Villa</div>
+          <div class="text-[10px] text-amber-400 font-semibold tracking-wider uppercase">Smart QR System</div>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 p-1 rounded-2xl overflow-x-auto no-scrollbar max-w-full">
+        <button data-view="qr" class="view-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all">QR Entry</button>
+        <button data-view="guest" class="view-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all">Guest App</button>
+        <button data-view="kds" class="view-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5">
+          Kitchen (KDS)
+          <span id="nav-kds-badge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-black leading-none">0</span>
+        </button>
+        <button data-view="owner" class="view-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all">Owner Dashboard</button>
+      </nav>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <span id="sync-status-badge" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-400">
+          <span class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span> Local
+        </span>
+        <button id="sound-toggle-btn" type="button" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] font-bold rounded-xl px-2.5 py-1.5 transition-colors whitespace-nowrap">🔔 Sound ON</button>
+        <button id="lang-toggle-btn" type="button" class="bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 text-zinc-100 text-[11px] font-bold rounded-xl px-2.5 py-1.5 transition-colors whitespace-nowrap">EN | اردو</button>
+        <select id="global-table-select" aria-label="Select Table" class="bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 text-amber-400 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer"></select>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast-container" class="fixed top-20 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 py-6">
+
+    <!-- QR ENTRY -->
+    <section id="view-qr" class="app-view space-y-6">
+      <div class="max-w-md mx-auto bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 text-center shadow-2xl space-y-4">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-400 text-[10px] font-extrabold uppercase tracking-wider">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 live-dot"></span> Smart QR Table Ordering
+        </div>
+        <h1 class="text-2xl font-black text-white tracking-tight">Scan to Order</h1>
+        <p class="text-xs text-zinc-400">Select a table below to preview its live, offline-ready QR code.</p>
+        <div class="bg-white rounded-2xl p-4 inline-flex items-center justify-center shadow-xl">
+          <div id="qr-entry-code" class="w-[180px] h-[180px] flex items-center justify-center"></div>
+        </div>
+        <div id="qr-entry-url" class="text-[10px] text-zinc-500 break-all font-mono px-2"></div>
+        <div id="qr-table-pills" class="flex flex-wrap justify-center gap-2 pt-2"></div>
+        <button type="button" onclick="switchView('guest')" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-zinc-950 text-sm font-extrabold shadow-lg shadow-amber-500/20 active:scale-95 transition-all">
+          Open Menu for Table <span id="qr-selected-table">T05</span> →
+        </button>
+      </div>
+    </section>
+
+    <!-- GUEST APP -->
+    <section id="view-guest" class="app-view hidden">
+      <div class="max-w-md mx-auto bg-zinc-950 border border-zinc-800 rounded-[2.2rem] overflow-hidden shadow-2xl flex flex-col min-h-[640px] rtl-box">
+        <div class="bg-zinc-900/95 border-b border-zinc-800 px-4 py-3 flex items-center justify-between">
+          <div>
+            <div id="guest-brand-name" class="text-sm font-black text-white cursor-pointer select-none">Spice Villa</div>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="guest-table-badge" class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 text-[10px] font-extrabold">TABLE T05</span>
+              <span id="guest-open-label" class="text-[10px] text-emerald-400 font-semibold">Open till 11 PM</span>
+            </div>
+          </div>
+          <button id="guest-qr-btn" type="button" onclick="switchView('qr')" class="px-2.5 py-1.5 rounded-xl bg-zinc-800 text-[10px] font-bold text-zinc-300">QR</button>
+        </div>
+
+        <div class="flex-1 p-4 space-y-4 overflow-y-auto">
+          <div id="gtab-menu" class="gtab-panel space-y-3">
+            <input id="menu-search" type="text" placeholder="Search biryani, burger, karahi..." class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500/60 rounded-2xl px-3.5 py-2.5 text-xs text-white outline-none placeholder-zinc-500" />
+            <div id="cat-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+            <div id="guest-menu-list" class="space-y-2.5"></div>
+          </div>
+
+          <div id="gtab-orders" class="gtab-panel hidden space-y-3">
+            <div id="guest-cart-container"></div>
+            <div id="guest-live-order-container"></div>
+          </div>
+
+          <div id="gtab-help" class="gtab-panel hidden space-y-3">
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2.5">
+              <h3 id="help-waiter-title" class="text-sm font-extrabold text-white">Call a Waiter</h3>
+              <p id="help-waiter-desc" class="text-xs text-zinc-400">Need water, napkins, or help at your table? Tap below.</p>
+              <button id="help-waiter-btn" type="button" onclick="triggerWaiterCall()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-extrabold transition-all">Waiter Bulao</button>
+            </div>
+            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2">
+              <h3 class="text-sm font-extrabold text-white">📶 Free Guest WiFi</h3>
+              <div class="text-xs text-zinc-400">Network: <b id="guest-wifi-name" class="text-white">SpiceVilla_Guest</b></div>
+              <div class="flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2">
+                <span class="text-xs font-mono text-amber-400" id="guest-wifi-pass">spice2table</span>
+                <button type="button" onclick="copyText(state.wifi.password, 'WiFi password copied!')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-white">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="gtab-bill" class="gtab-panel hidden space-y-3">
+            <div id="guest-bill-container"></div>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900 border-t border-zinc-800 px-2 py-2 grid grid-cols-4 gap-1">
+          <button type="button" data-gtab="menu" class="guest-nav-btn py-2 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 text-amber-400 bg-amber-500/10">
+            <span class="text-sm">🍽️</span><span>Menu</span>
+          </button>
+          <button type="button" data-gtab="orders" class="guest-nav-btn relative py-2 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 text-zinc-400">
+            <span class="text-sm">🛒</span><span>Orders</span>
+            <span id="guest-cart-badge" class="hidden absolute top-1 right-4 px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-black leading-none">0</span>
+          </button>
+          <button type="button" data-gtab="help" class="guest-nav-btn py-2 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 text-zinc-400">
+            <span class="text-sm">🔔</span><span>Help</span>
+          </button>
+          <button type="button" data-gtab="bill" class="guest-nav-btn py-2 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 text-zinc-400">
+            <span class="text-sm">🧾</span><span>Bill</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- KDS -->
+    <section id="view-kds" class="app-view hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-black text-white">Kitchen Display (KDS)</h2>
+          <p class="text-xs text-zinc-400">Live orders & waiter alerts synced in real time.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl px-3.5 py-2 text-center">
+            <div id="kds-kpi-active" class="text-sm font-black text-white">0</div>
+            <div class="text-[10px] text-zinc-400">Active</div>
+          </div>
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl px-3.5 py-2 text-center">
+            <div id="kds-kpi-pending" class="text-sm font-black text-amber-400">0</div>
+            <div class="text-[10px] text-zinc-400">Pending</div>
+          </div>
+          <div class="bg-zinc-900 border border-zinc-800 rounded-2xl px-3.5 py-2 text-center">
+            <div id="kds-kpi-served" class="text-sm font-black text-emerald-400">0</div>
+            <div class="text-[10px] text-zinc-400">Served</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="kds-waiter-alerts" class="hidden space-y-2"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-4 space-y-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400">Pending</h3>
+          <div id="kds-col-pending" class="space-y-3"></div>
+        </div>
+        <div class="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-4 space-y-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-400">Preparing</h3>
+          <div id="kds-col-preparing" class="space-y-3"></div>
+        </div>
+        <div class="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-4 space-y-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Ready</h3>
+          <div id="kds-col-ready" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OWNER DASHBOARD -->
+    <section id="view-owner" class="app-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-black text-white">Owner Dashboard</h2>
+          <p class="text-xs text-zinc-400">Live orders, menu manager, WiFi, payments, and backups.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="print-qr-cards-btn" type="button" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-amber-500/50 text-xs font-bold text-zinc-200">🖨️ Print QR Cards</button>
+          <button id="send-wa-report-btn" type="button" class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-bold">📲 WhatsApp Report</button>
+          <button id="clear-day-btn" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-400 text-xs font-bold">Clear Day</button>
+        </div>
+      </div>
+
+      <div id="owner-waiter-alerts" class="hidden space-y-2"></div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[10px] font-bold uppercase text-zinc-400">Orders Today</div>
+          <div id="owner-kpi-orders" class="text-2xl font-black text-white mt-1">0</div>
+        </div>
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[10px] font-bold uppercase text-zinc-400">Revenue</div>
+          <div id="owner-kpi-revenue" class="text-2xl font-black text-amber-400 mt-1">Rs. 0</div>
+        </div>
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[10px] font-bold uppercase text-zinc-400">Served</div>
+          <div id="owner-kpi-served" class="text-2xl font-black text-emerald-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Tables T01–T10 Live Status</h3>
+        <div id="owner-table-map" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+      </div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Live Orders</h3>
+        <div id="owner-orders-list" class="space-y-2.5"></div>
+      </div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Menu Manager</h3>
+          <div class="flex items-center gap-2">
+            <button id="reset-menu-btn" type="button" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] font-bold">Reset Default</button>
+            <button id="add-item-btn" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-extrabold">+ Add New Item</button>
+          </div>
+        </div>
+        <div id="owner-menu-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3 md:col-span-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Restaurant / App Name</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="set-brand-name" type="text" placeholder="e.g. Spice Villa, Karachi Biryani..." class="sm:col-span-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+            <button id="save-brand-btn" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">Save Name</button>
+          </div>
+        </div>
+
+        <!-- Public URL Info (Auto) -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3 md:col-span-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-400">🌐 Live Website URL (Auto-Detected)</h3>
+          <p class="text-[11px] text-zinc-400">QR codes khud is live website ka URL use karenge. Staff PIN: <b>5522</b></p>
+          <div id="auto-public-url-box" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-amber-400 break-all"></div>
+        </div>
+
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">WiFi Settings</h3>
+          <input id="set-wifi-name" type="text" placeholder="WiFi Network Name" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+          <input id="set-wifi-pass" type="text" placeholder="WiFi Password" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+          <button id="save-wifi-btn" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">Save WiFi</button>
+        </div>
+
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 space-y-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Payment & WhatsApp Settings</h3>
+          <input id="set-acc-name" type="text" placeholder="Account Holder Name" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+          <input id="set-wa-num" type="text" placeholder="WhatsApp Number (e.g. 923001234567)" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="set-jazz-num" type="text" placeholder="JazzCash Number" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+            <input id="set-easy-num" type="text" placeholder="Easypaisa Number" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-500/60" />
+          </div>
+          <button id="save-pay-btn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-extrabold">Save Payment & WhatsApp</button>
+        </div>
+      </div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Backup & Restore Data</h3>
+          <p class="text-[11px] text-zinc-400">Export your menu, orders, and settings as JSON.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="export-backup-btn" type="button" class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">Export JSON</button>
+          <label class="px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-bold cursor-pointer">
+            Import JSON
+            <input id="import-backup-input" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ITEM MODAL -->
+  <div id="item-modal" class="hidden fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="item-modal-title" class="text-sm font-extrabold text-white">Add New Menu Item</h3>
+        <button id="close-item-modal" type="button" class="w-8 h-8 rounded-xl bg-zinc-800 text-zinc-300 text-xs font-bold">✕</button>
+      </div>
+      <form id="item-form" class="space-y-3">
+        <input id="edit-id" type="hidden" />
+        <div class="flex items-center gap-3">
+          <div id="edit-img-preview" class="w-16 h-16 rounded-2xl bg-zinc-800 flex items-center justify-center text-2xl overflow-hidden shrink-0">🍽️</div>
+          <div class="flex-1 space-y-1.5">
+            <label class="inline-block px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-400 text-[11px] font-bold cursor-pointer">
+              Upload Photo
+              <input id="edit-img-file" type="file" accept="image/*" class="hidden" />
+            </label>
+            <input id="edit-img-url" type="url" placeholder="Or paste Image URL..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-1.5 text-[11px] text-white outline-none" />
+          </div>
+        </div>
+        <input id="edit-name" type="text" required placeholder="Dish Name" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edit-price" type="number" min="0" required placeholder="Price (Rs.)" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+          <select id="edit-cat" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            <option value="Starters">Starters</option>
+            <option value="Mains">Mains</option>
+            <option value="Fast Food">Fast Food</option>
+            <option value="Drinks">Drinks</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="veg-btn-true" type="button" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-400">🟢 Veg</button>
+          <button id="veg-btn-false" type="button" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-rose-500 text-white">🔴 Non-Veg</button>
+        </div>
+        <textarea id="edit-desc" rows="2" placeholder="Short description..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none"></textarea>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="cancel-item-btn" type="button" class="py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold">Cancel</button>
+          <button type="submit" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-400 flex items-center justify-center text-lg shrink-0">⚠️</div>
+        <div>
+          <h3 id="confirm-title" class="text-sm font-extrabold text-white">Are you sure?</h3>
+          <p id="confirm-message" class="text-xs text-zinc-400 mt-1">This action cannot be undone.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="confirm-cancel-btn" type="button" class="py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold">Yes, Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STAFF PIN MODAL -->
+  <div id="pin-modal" class="hidden fixed inset-0 z-[96] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-xs p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center text-lg">🔒</div>
+        <div>
+          <h3 class="text-sm font-extrabold text-white">Staff Access</h3>
+          <p class="text-[11px] text-zinc-400">Enter PIN to open Owner/KDS.</p>
+        </div>
+      </div>
+      <input id="pin-input" type="password" inputmode="numeric" placeholder="Enter PIN" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-center text-lg font-black tracking-[0.4em] text-white outline-none focus:border-amber-500/60" />
+      <div class="grid grid-cols-2 gap-2">
+        <button id="pin-cancel-btn" type="button" class="py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold">Cancel</button>
+        <button id="pin-unlock-btn" type="button" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="print-receipt-area"></div>
+
+  <!-- ======================================================================== -->
+  <!-- REAL QR ENCODER (Reed-Solomon + BCH + Masking) — 100% OFFLINE            -->
+  <!-- ======================================================================== -->
+  <script>
+  window.OfflineQR = (function() {
+    'use strict';
+    var EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+    (function() {
+      var x = 1;
+      for (var i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x = (x << 1) ^ ((x & 0x80) ? 0x11d : 0); }
+      for (var j = 255; j < 512; j++) EXP[j] = EXP[j - 255];
+    })();
+    function gmul(a, b) { if (a === 0 || b === 0) return 0; return EXP[LOG[a] + LOG[b]]; }
+    function rsGen(n) {
+      var poly = [1];
+      for (var i = 0; i < n; i++) {
+        var next = new Array(poly.length + 1);
+        for (var k = 0; k < next.length; k++) next[k] = 0;
+        for (var j = 0; j < poly.length; j++) {
+          next[j] ^= poly[j];
+          next[j + 1] ^= gmul(poly[j], EXP[i]);
+        }
+        poly = next;
+      }
+      return poly;
+    }
+    function rsEncode(data, ecCount) {
+      var gen = rsGen(ecCount);
+      var res = new Array(ecCount);
+      for (var i = 0; i < ecCount; i++) res[i] = 0;
+      for (var d = 0; d < data.length; d++) {
+        var factor = data[d] ^ res[0];
+        res.shift(); res.push(0);
+        for (var j = 0; j < ecCount; j++) res[j] ^= gmul(gen[j + 1], factor);
+      }
+      return res;
+    }
+    function bitLen(n) { var l = 0; while (n !== 0) { l++; n >>>= 1; } return l; }
+    function bchVersion(v) {
+      var d = v << 12;
+      while (bitLen(d) >= 13) d ^= 0x1F25 << (bitLen(d) - 13);
+      return (v << 12) | d;
+    }
+    function bchFormat(data) {
+      var d = data << 10;
+      while (bitLen(d) >= 11) d ^= 0x537 << (bitLen(d) - 11);
+      return ((data << 10) | d) ^ 0x5412;
+    }
+    function utf8Bytes(str) {
+      var out = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 0x80) out.push(c);
+        else if (c < 0x800) { out.push(0xC0 | (c >> 6)); out.push(0x80 | (c & 0x3F)); }
+        else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+          var c2 = str.charCodeAt(i + 1);
+          if (c2 >= 0xDC00 && c2 <= 0xDFFF) {
+            var cp = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00);
+            out.push(0xF0 | (cp >> 18)); out.push(0x80 | ((cp >> 12) & 0x3F));
+            out.push(0x80 | ((cp >> 6) & 0x3F)); out.push(0x80 | (cp & 0x3F));
+            i++;
+          } else {
+            out.push(0xE0 | (c >> 12)); out.push(0x80 | ((c >> 6) & 0x3F)); out.push(0x80 | (c & 0x3F));
+          }
+        } else {
+          out.push(0xE0 | (c >> 12)); out.push(0x80 | ((c >> 6) & 0x3F)); out.push(0x80 | (c & 0x3F));
+        }
+      }
+      return out;
+    }
+    var VERSIONS = [
+      null,
+      [26, 10, 1, 16, 0, 0],
+      [44, 16, 1, 28, 0, 0],
+      [70, 26, 1, 44, 0, 0],
+      [100, 18, 2, 32, 0, 0],
+      [134, 24, 2, 43, 0, 0],
+      [172, 16, 4, 27, 0, 0],
+      [196, 18, 4, 31, 0, 0],
+      [242, 22, 2, 38, 2, 39],
+      [292, 22, 3, 36, 2, 37],
+      [346, 26, 4, 43, 1, 44]
+    ];
+    var ALIGN = [null, [], [6,18], [6,22], [6,26], [6,30], [6,34], [6,22,38], [6,24,42], [6,26,46], [6,28,50]];
+    function buildMatrix(text) {
+      var bytes = utf8Bytes(String(text === undefined || text === null ? '' : text));
+      var ver = -1, totalData = 0, ecPerBlock = 0, b1 = 0, d1 = 0, b2 = 0, d2 = 0;
+      for (var v = 1; v <= 10; v++) {
+        var info = VERSIONS[v];
+        var td = info[2] * info[3] + info[4] * info[5];
+        var cb = (v <= 9) ? 8 : 16;
+        if (4 + cb + bytes.length * 8 <= td * 8) {
+          ver = v; totalData = td; ecPerBlock = info[1];
+          b1 = info[2]; d1 = info[3]; b2 = info[4]; d2 = info[5];
+          break;
+        }
+      }
+      if (ver < 0) throw new Error('Data too long for QR (' + bytes.length + ' bytes)');
+      var bits = [];
+      function push(val, len) { for (var i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+      push(4, 4); push(bytes.length, ver <= 9 ? 8 : 16);
+      for (var bi = 0; bi < bytes.length; bi++) push(bytes[bi], 8);
+      push(0, Math.min(4, totalData * 8 - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+      var dataCw = [];
+      for (var p = 0; p < bits.length; p += 8) {
+        var bv = 0;
+        for (var q = 0; q < 8; q++) bv = (bv << 1) | bits[p + q];
+        dataCw.push(bv);
+      }
+      var pad = [0xEC, 0x11], pi = 0;
+      while (dataCw.length < totalData) { dataCw.push(pad[pi % 2]); pi++; }
+      var blocks = [], off = 0;
+      for (var i1 = 0; i1 < b1; i1++) { blocks.push(dataCw.slice(off, off + d1)); off += d1; }
+      for (var i2 = 0; i2 < b2; i2++) { blocks.push(dataCw.slice(off, off + d2)); off += d2; }
+      var ecBlocks = [];
+      for (var i3 = 0; i3 < blocks.length; i3++) ecBlocks.push(rsEncode(blocks[i3], ecPerBlock));
+      var finalCw = [];
+      var maxLen = Math.max(d1, d2);
+      for (var i4 = 0; i4 < maxLen; i4++)
+        for (var i5 = 0; i5 < blocks.length; i5++)
+          if (i4 < blocks[i5].length) finalCw.push(blocks[i5][i4]);
+      for (var i6 = 0; i6 < ecPerBlock; i6++)
+        for (var i7 = 0; i7 < ecBlocks.length; i7++) finalCw.push(ecBlocks[i7][i6]);
+      var size = 17 + ver * 4;
+      var matrix = [], reserved = [];
+      for (var rr = 0; rr < size; rr++) {
+        matrix.push(new Array(size)); reserved.push(new Array(size));
+        for (var cc = 0; cc < size; cc++) { matrix[rr][cc] = false; reserved[rr][cc] = false; }
+      }
+      function setMod(r, c, val) {
+        if (r < 0 || c < 0 || r >= size || c >= size) return;
+        matrix[r][c] = !!val; reserved[r][c] = true;
+      }
+      function placeFinder(r0, c0) {
+        for (var dr = -1; dr <= 7; dr++) {
+          for (var dc = -1; dc <= 7; dc++) {
+            var r = r0 + dr, c = c0 + dc;
+            if (r < 0 || c < 0 || r >= size || c >= size) continue;
+            var inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            var isBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+            var isCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+            setMod(r, c, inOuter && (isBorder || isCenter));
+          }
+        }
+      }
+      placeFinder(0, 0); placeFinder(0, size - 7); placeFinder(size - 7, 0);
+      for (var ti = 8; ti < size - 8; ti++) { setMod(6, ti, ti % 2 === 0); setMod(ti, 6, ti % 2 === 0); }
+      var al = ALIGN[ver] || [];
+      for (var a1 = 0; a1 < al.length; a1++) {
+        for (var a2 = 0; a2 < al.length; a2++) {
+          var ar = al[a1], ac = al[a2];
+          if (reserved[ar][ac]) continue;
+          for (var dr2 = -2; dr2 <= 2; dr2++) {
+            for (var dc2 = -2; dc2 <= 2; dc2++) {
+              var edge = Math.abs(dr2) === 2 || Math.abs(dc2) === 2;
+              var ctr = dr2 === 0 && dc2 === 0;
+              setMod(ar + dr2, ac + dc2, edge || ctr);
+            }
+          }
+        }
+      }
+      for (var fi = 0; fi < 15; fi++) {
+        if (fi < 6) reserved[fi][8] = true;
+        else if (fi < 8) reserved[fi + 1][8] = true;
+        else reserved[size - 15 + fi][8] = true;
+        if (fi < 8) reserved[8][size - fi - 1] = true;
+        else if (fi < 9) reserved[8][7] = true;
+        else reserved[8][14 - fi] = true;
+      }
+      reserved[size - 8][8] = true;
+      if (ver >= 7) {
+        var vinfo = bchVersion(ver);
+        for (var vi = 0; vi < 18; vi++) {
+          var vbit = ((vinfo >> vi) & 1) === 1;
+          setMod(Math.floor(vi / 3), (vi % 3) + size - 11, vbit);
+          setMod(vi % 3, Math.floor(vi / 3) + size - 11, vbit);
+        }
+      }
+      var dataBits = [];
+      for (var dbi = 0; dbi < finalCw.length; dbi++)
+        for (var bp = 7; bp >= 0; bp--) dataBits.push((finalCw[dbi] >> bp) & 1);
+      var bitIdx = 0, dir = -1;
+      for (var col = size - 1; col > 0; col -= 2) {
+        if (col === 6) col = 5;
+        for (var ri = 0; ri < size; ri++) {
+          var row = (dir === -1) ? (size - 1 - ri) : ri;
+          for (var jj = 0; jj < 2; jj++) {
+            var cc2 = col - jj;
+            if (!reserved[row][cc2]) {
+              matrix[row][cc2] = (bitIdx < dataBits.length) ? (dataBits[bitIdx] === 1) : false;
+              bitIdx++;
+            }
+          }
+        }
+        dir = -dir;
+      }
+      for (var mr = 0; mr < size; mr++)
+        for (var mc = 0; mc < size; mc++)
+          if (!reserved[mr][mc] && ((mr + mc) % 2 === 0)) matrix[mr][mc] = !matrix[mr][mc];
+      var fmt = bchFormat(0);
+      for (var fi2 = 0; fi2 < 15; fi2++) {
+        var fbit = ((fmt >> fi2) & 1) === 1;
+        if (fi2 < 6) setMod(fi2, 8, fbit);
+        else if (fi2 < 8) setMod(fi2 + 1, 8, fbit);
+        else setMod(size - 15 + fi2, 8, fbit);
+        if (fi2 < 8) setMod(8, size - fi2 - 1, fbit);
+        else if (fi2 < 9) setMod(8, 7, fbit);
+        else setMod(8, 14 - fi2, fbit);
+      }
+      setMod(size - 8, 8, true);
+      return matrix;
+    }
+    function toSVG(text, px) {
+      var sizePx = px || 160;
+      var m;
+      try { m = buildMatrix(text); }
+      catch (e) { return '<div style="font-size:10px;color:#b91c1c;padding:6px;text-align:center;font-family:sans-serif;">QR Error<br>' + e.message + '</div>'; }
+      var n = m.length, quiet = 4, total = n + quiet * 2, rects = '';
+      for (var r = 0; r < n; r++)
+        for (var c = 0; c < n; c++)
+          if (m[r][c]) rects += '<rect x="' + (c + quiet) + '" y="' + (r + quiet) + '" width="1" height="1"/>';
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' ' + total + '" width="' + sizePx + '" height="' + sizePx + '" shape-rendering="crispEdges"><rect width="' + total + '" height="' + total + '" fill="#ffffff"/><g fill="#0b0f14">' + rects + '</g></svg>';
+    }
+    function toDataURL(text, px) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(toSVG(text, px || 150)); }
+    return { toSVG: toSVG, toDataURL: toDataURL, matrix: buildMatrix };
+  })();
+  </script>
+
+  <script>
+    const KEYS = {
+      MENU: 'sv_clean_menu_v1',
+      ORDERS: 'sv_clean_orders_v1',
+      WIFI: 'sv_clean_wifi_v1',
+      PAY: 'sv_clean_pay_v1',
+      BRAND: 'sv_clean_brand_v1',
+      WAITER: 'sv_clean_waiter_v1',
+      LANG: 'sv_clean_lang_v1',
+      SOUND: 'sv_clean_sound_v1',
+      PUBLIC_URL: 'sv_clean_public_url_v1',
+      STAFF_PIN: 'sv_clean_staff_pin_v2' // 🔐 bumped key so new PIN 5522 applies cleanly
+    };
+
+    const DEFAULT_STAFF_PIN = '5522';
+
+    const TABLES = ['T01','T02','T03','T04','T05','T06','T07','T08','T09','T10'];
+
+    const DEFAULT_MENU = [
+      { id: 'm1', name: 'Chicken Biryani', price: 450, cat: 'Mains', veg: false, inStock: true, emoji: '🍛', image: '', desc: 'Spicy basmati rice layered with tender chicken & saffron.' },
+      { id: 'm2', name: 'Beef Karahi', price: 1450, cat: 'Mains', veg: false, inStock: true, emoji: '🍲', image: '', desc: 'Fresh tomato, green chili & ginger desi wok karahi.' },
+      { id: 'm3', name: 'Zinger Burger', price: 520, cat: 'Fast Food', veg: false, inStock: true, emoji: '🍔', image: '', desc: 'Crispy fried chicken fillet with cheese & house mayo.' },
+      { id: 'm4', name: 'Seekh Kabab', price: 650, cat: 'Starters', veg: false, inStock: true, emoji: '🍢', image: '', desc: 'Charcoal-grilled minced beef skewers with mint chutney.' },
+      { id: 'm5', name: 'Daal Makhni', price: 480, cat: 'Mains', veg: true, inStock: true, emoji: '🥘', image: '', desc: 'Slow-cooked creamy lentils topped with desi butter.' },
+      { id: 'm6', name: 'Fresh Lime Soda', price: 180, cat: 'Drinks', veg: true, inStock: true, emoji: '🥤', image: '', desc: 'Chilled sparkling lime drink with black salt.' }
+    ];
+
+    const I18N = {
+      en: { openNow: 'Open till 11 PM', callWaiter: 'Call Waiter', callWaiterTitle: 'Call a Waiter', callWaiterDesc: 'Need water, napkins, or help at your table? Tap below.', callWaiterBtn: 'Waiter Bulao', add: 'ADD', total: 'Total', placing: 'Placing Order...', placeOrder: 'Place Order', printReceipt: '🖨️ Print Thermal Receipt' },
+      ur: { openNow: 'رات 11 بجے تک کھلا ہے', callWaiter: 'ویٹر بلائیں', callWaiterTitle: 'ویٹر کو بلائیں', callWaiterDesc: 'پانی، نیپکن یا مدد کے لیے نیچے بٹن دبائیں۔', callWaiterBtn: 'ویٹر بلائیں', add: 'شامل کریں', total: 'کل رقم', placing: 'آرڈر بھیجا جا رہا ہے...', placeOrder: 'آرڈر بھیجیں', printReceipt: '🖨️ رسید پرنٹ کریں' }
+    };
+
+    function isLocalEnv() {
+      const host = (window.location.hostname || '').toLowerCase();
+      return !host || host === 'localhost' || host === '127.0.0.1' || window.location.protocol === 'file:';
+    }
+
+    function getCurrentSiteBaseUrl() {
+      if (isLocalEnv()) return '';
+      try {
+        const u = new URL(window.location.href);
+        u.search = '';
+        u.hash = '';
+        return u.toString();
+      } catch (e) { return ''; }
+    }
+
+    function renderEntryQR() {
+      const container = document.getElementById('qr-entry-code');
+      const urlLabel = document.getElementById('qr-entry-url');
+      if (!container) return;
+      const url = getTableUrl(state.table);
+      if (urlLabel) urlLabel.textContent = url;
+      try { container.innerHTML = window.OfflineQR.toSVG(url, 180); }
+      catch (e) { container.innerHTML = '<div class="text-xs text-rose-600 text-center p-2">QR Error: ' + e.message + '</div>'; }
+    }
+
+    let confirmCallback = null;
+    function askConfirm(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title || 'Are you sure?';
+      document.getElementById('confirm-message').textContent = message || 'This action cannot be undone.';
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+    function closeConfirmModal() { confirmCallback = null; document.getElementById('confirm-modal').classList.add('hidden'); }
+
+    function readJSON(key, fallback) {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+      catch (e) { return fallback; }
+    }
+    function writeJSON(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); }
+      catch (e) { showToast('Storage Full', 'Try using a smaller image or Image URL.', 'amber'); }
+    }
+
+    const savedOrders = readJSON(KEYS.ORDERS, { orders: [], nextId: 1, servedToday: 0 });
+    const liveBaseUrl = getCurrentSiteBaseUrl();
+    if (liveBaseUrl) {
+      try { localStorage.setItem(KEYS.PUBLIC_URL, JSON.stringify(liveBaseUrl)); } catch (e) {}
+    }
+
+    const state = {
+      view: 'qr',
+      gtab: 'menu',
+      lang: localStorage.getItem(KEYS.LANG) === 'ur' ? 'ur' : 'en',
+      soundOn: localStorage.getItem(KEYS.SOUND) !== 'off',
+      orderType: 'Dine-In',
+      orderNote: '',
+      table: 'T05',
+      cat: 'All',
+      search: '',
+      isPlacingOrder: false,
+      guestMode: false,
+      staffUnlocked: false,
+      menu: readJSON(KEYS.MENU, DEFAULT_MENU.slice()),
+      orders: Array.isArray(savedOrders.orders) ? savedOrders.orders : [],
+      nextId: savedOrders.nextId || 1,
+      servedToday: savedOrders.servedToday || 0,
+      wifi: readJSON(KEYS.WIFI, { name: 'SpiceVilla_Guest', password: 'spice2table' }),
+      pay: readJSON(KEYS.PAY, { accountName: '', whatsapp: '', jazzcash: '', easypaisa: '' }),
+      brandName: readJSON(KEYS.BRAND, 'Spice Villa'),
+      publicUrl: liveBaseUrl || readJSON(KEYS.PUBLIC_URL, ''),
+      staffPin: readJSON(KEYS.STAFF_PIN, DEFAULT_STAFF_PIN),
+      waiterCalls: readJSON(KEYS.WAITER, []),
+      carts: {},
+      editImgData: '',
+      editVeg: true
+    };
+
+    function getBrandInitials(name) {
+      const parts = String(name || 'SV').trim().split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return (parts[0] || 'SV').slice(0, 2).toUpperCase();
+    }
+    function t(key) { return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key; }
+    function formatRs(num) { return 'Rs. ' + Number(num || 0).toLocaleString('en-PK'); }
+
+    function saveOrders() {
+      writeJSON(KEYS.ORDERS, { orders: state.orders, nextId: state.nextId, servedToday: state.servedToday });
+      if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('orders', { orders: state.orders, nextId: state.nextId, servedToday: state.servedToday });
+    }
+
+    function getTableUrl(tbl) {
+      const currentBase = getCurrentSiteBaseUrl();
+      if (currentBase) {
+        const clean = currentBase.replace(/#.*$/, '');
+        const sep = clean.includes('?') ? '&' : '?';
+        return clean + sep + 'table=' + tbl;
+      }
+      const base = (state.publicUrl || '').trim();
+      if (base) {
+        const clean = base.replace(/#.*$/, '');
+        const sep = clean.includes('?') ? '&' : '?';
+        return clean + sep + 'table=' + tbl;
+      }
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('table', tbl);
+        return u.toString();
+      } catch (e) { return '?table=' + tbl; }
+    }
+
+    function renderQRPills() {
+      const container = document.getElementById('qr-table-pills');
+      container.innerHTML = TABLES.map(function(tbl) {
+        const active = tbl === state.table;
+        return '<button type="button" onclick="selectTable(\'' + tbl + '\')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all ' +
+          (active ? 'bg-amber-500 border-amber-400 text-zinc-950' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-amber-500/50') + '">' + tbl + '</button>';
+      }).join('');
+    }
+
+    function renderGuest() {
+      document.querySelectorAll('.gtab-panel').forEach(function(p) { p.classList.toggle('hidden', p.id !== 'gtab-' + state.gtab); });
+      document.querySelectorAll('.guest-nav-btn').forEach(function(btn) {
+        const active = btn.dataset.gtab === state.gtab;
+        btn.classList.toggle('text-amber-400', active);
+        btn.classList.toggle('bg-amber-500/10', active);
+        btn.classList.toggle('text-zinc-400', !active);
+      });
+
+      document.getElementById('guest-wifi-name').textContent = state.wifi.name || 'Not set';
+      document.getElementById('guest-wifi-pass').textContent = state.wifi.password || 'Not set';
+
+      const cartItems = getCartItems();
+      const cartCount = cartItems.reduce(function(s, i) { return s + i.qty; }, 0);
+      const cb = document.getElementById('guest-cart-badge');
+      cb.textContent = String(cartCount);
+      cb.classList.toggle('hidden', cartCount === 0);
+
+      const cats = ['All', 'Starters', 'Mains', 'Fast Food', 'Drinks'];
+      document.getElementById('cat-pills').innerHTML = cats.map(function(c) {
+        const active = state.cat === c;
+        return '<button type="button" onclick="selectCategory(\'' + c + '\')" class="px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap border transition-all ' +
+          (active ? 'bg-amber-500 border-amber-400 text-zinc-950' : 'bg-zinc-900 border-zinc-800 text-zinc-300') + '">' + c + '</button>';
+      }).join('');
+
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.menu.filter(function(item) {
+        const okCat = state.cat === 'All' || item.cat === state.cat;
+        const okSearch = !q || item.name.toLowerCase().includes(q) || (item.desc || '').toLowerCase().includes(q);
+        return okCat && okSearch;
+      });
+      const cart = getCartObj();
+
+      document.getElementById('guest-menu-list').innerHTML = filtered.length ? filtered.map(function(item) {
+        const qty = cart[item.id] || 0;
+        const thumb = item.image
+          ? '<img src="' + item.image + '" alt="' + item.name + '" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-zinc-800" onerror="this.style.display=\'none\'" />'
+          : '<div class="w-16 h-16 rounded-xl bg-zinc-800 flex items-center justify-center text-2xl shrink-0">' + (item.emoji || '🍽️') + '</div>';
+        const vegDot = item.veg ? '🟢' : '🔴';
+        let actionHtml = '';
+        if (!item.inStock) {
+          actionHtml = '<span class="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-500 text-[10px] font-bold">Out of Stock</span>';
+        } else if (qty === 0) {
+          actionHtml = '<button type="button" onclick="changeCart(\'' + item.id + '\', 1)" class="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-400 hover:text-zinc-950 border border-amber-500/40 text-[11px] font-extrabold transition-all">' + t('add') + '</button>';
+        } else {
+          actionHtml = '<div class="flex items-center gap-1.5 bg-zinc-950 border border-amber-500/40 rounded-xl px-1.5 py-1">' +
+            '<button type="button" onclick="changeCart(\'' + item.id + '\', -1)" class="w-6 h-6 rounded-lg bg-zinc-800 text-white text-xs font-bold">−</button>' +
+            '<span class="text-xs font-extrabold text-amber-400 w-5 text-center">' + qty + '</span>' +
+            '<button type="button" onclick="changeCart(\'' + item.id + '\', 1)" class="w-6 h-6 rounded-lg bg-amber-500 text-zinc-950 text-xs font-bold">+</button></div>';
+        }
+        return '<div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 flex items-center gap-3">' + thumb +
+          '<div class="flex-1 min-w-0">' +
+            '<div class="flex items-center gap-1.5"><span class="text-[10px]">' + vegDot + '</span><h4 class="text-xs font-extrabold text-white truncate">' + item.name + '</h4></div>' +
+            '<p class="text-[11px] text-zinc-400 line-clamp-2 mt-0.5">' + (item.desc || '') + '</p>' +
+            '<div class="flex items-center justify-between mt-2"><span class="text-xs font-extrabold text-amber-400">' + formatRs(item.price) + '</span>' + actionHtml + '</div>' +
+          '</div></div>';
+      }).join('') : '<div class="text-center text-xs text-zinc-500 py-8">No dishes found.</div>';
+
+      const cartEl = document.getElementById('guest-cart-container');
+      if (!cartItems.length) {
+        cartEl.innerHTML = '<div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center text-xs text-zinc-400">Your cart is empty. Add items from the Menu!</div>';
+      } else {
+        const total = getOrderTotal(cartItems);
+        const isTakeaway = state.orderType === 'Takeaway';
+        cartEl.innerHTML = '<div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<h3 class="text-xs font-extrabold text-white uppercase tracking-wider">Cart — ' + (isTakeaway ? 'Takeaway' : state.table) + '</h3>' +
+            '<div class="inline-flex bg-zinc-950 border border-zinc-800 rounded-xl p-0.5">' +
+              '<button type="button" onclick="setOrderType(\'Dine-In\')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ' + (!isTakeaway ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400') + '">Dine-In</button>' +
+              '<button type="button" onclick="setOrderType(\'Takeaway\')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ' + (isTakeaway ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400') + '">Takeaway</button>' +
+            '</div></div>' +
+          cartItems.map(function(i) {
+            return '<div class="flex items-center justify-between text-xs"><span class="text-zinc-200">' + i.qty + '× ' + i.name + '</span><span class="font-bold text-white">' + formatRs(i.price * i.qty) + '</span></div>';
+          }).join('') +
+          '<div><label class="text-[10px] font-semibold text-zinc-400 block mb-1">Special Cooking Note (Optional)</label>' +
+            '<input id="guest-order-note" type="text" value="' + (state.orderNote || '').replace(/"/g, '&quot;') + '" oninput="state.orderNote=this.value" placeholder="Note for chef e.g. Less spicy, extra raita..." class="w-full bg-zinc-950 border border-zinc-800 focus:border-amber-500/60 rounded-xl px-3 py-2 text-[11px] text-white outline-none placeholder-zinc-500" /></div>' +
+          '<div class="border-t border-zinc-800 pt-2.5 flex items-center justify-between text-sm font-black"><span class="text-white">' + t('total') + '</span><span class="text-amber-400">' + formatRs(total) + '</span></div>' +
+          '<button type="button" onclick="placeOrder()" ' + (state.isPlacingOrder ? 'disabled' : '') + ' class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-zinc-950 text-xs font-extrabold disabled:opacity-60 active:scale-95 transition-all">' + (state.isPlacingOrder ? t('placing') : t('placeOrder')) + '</button></div>';
+      }
+
+      const latestOrder = state.orders.slice().reverse().find(function(o) { return o.table === state.table; });
+      const liveEl = document.getElementById('guest-live-order-container');
+      if (latestOrder) {
+        const total = getOrderTotal(latestOrder.items);
+        liveEl.innerHTML = '<div class="bg-zinc-900 border border-amber-500/40 rounded-2xl p-4">' +
+          '<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-white">Order #' + latestOrder.id + '</span><span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold uppercase">' + latestOrder.status + '</span></div>' +
+          '<div class="text-[11px] text-zinc-400 mt-1.5">' + latestOrder.items.map(function(i) { return i.qty + '× ' + i.name; }).join(', ') + '</div>' +
+          '<div class="text-xs font-extrabold text-amber-400 mt-2">Total: ' + formatRs(total) + '</div></div>';
+      } else { liveEl.innerHTML = ''; }
+
+      const billEl = document.getElementById('guest-bill-container');
+      if (!latestOrder) {
+        billEl.innerHTML = '<div class="bg-zinc-900/90 border border-amber-500/20 rounded-3xl p-6 text-center space-y-2 shadow-xl"><div class="text-3xl">🧾</div><div class="text-sm font-extrabold text-white">No Active Bill</div><div class="text-xs text-zinc-400">No active bill for ' + state.table + ' yet.</div></div>';
+      } else {
+        const subtotal = getOrderTotal(latestOrder.items);
+        const discAmt = getOrderDiscount(latestOrder);
+        const finalTotal = getOrderFinalTotal(latestOrder);
+        const brandTitle = state.brandName || 'Spice Villa';
+        const brandInitials = getBrandInitials(brandTitle);
+        const orderBadge = latestOrder.orderType === 'Takeaway' ? 'TAKEAWAY' : ('TABLE ' + latestOrder.table);
+        const noteBlock = latestOrder.note ? '<div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl px-3.5 py-2.5 text-[11px] text-amber-200 flex items-start gap-2"><span>📝</span><span><b class="text-amber-400">Chef Note:</b> ' + latestOrder.note + '</span></div>' : '';
+        const payInfo = (state.pay.jazzcash || state.pay.easypaisa || state.pay.accountName)
+          ? '<div class="bg-zinc-950/90 border border-amber-500/25 rounded-2xl p-3.5 space-y-2.5">' +
+              '<div class="flex items-center justify-between"><span class="text-[10px] font-extrabold uppercase tracking-widest text-amber-400">💳 Online Payment</span><span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-bold">Instant</span></div>' +
+              (state.pay.accountName ? '<div class="text-[11px] text-zinc-400 flex justify-between"><span>Account Title</span><span class="font-extrabold text-white">' + state.pay.accountName + '</span></div>' : '') +
+              (state.pay.jazzcash ? '<div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs"><div><div class="text-[9px] uppercase font-bold text-rose-400">JazzCash</div><div class="font-mono font-extrabold text-white">' + state.pay.jazzcash + '</div></div><button type="button" onclick="copyText(\'' + state.pay.jazzcash + '\', \'JazzCash copied!\')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-zinc-950 text-[10px] font-extrabold transition-all">Copy</button></div>' : '') +
+              (state.pay.easypaisa ? '<div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs"><div><div class="text-[9px] uppercase font-bold text-emerald-400">Easypaisa</div><div class="font-mono font-extrabold text-white">' + state.pay.easypaisa + '</div></div><button type="button" onclick="copyText(\'' + state.pay.easypaisa + '\', \'Easypaisa copied!\')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-zinc-950 text-[10px] font-extrabold transition-all">Copy</button></div>' : '') +
+            '</div>'
+          : '<div class="text-[11px] text-zinc-500 text-center bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-3">Set JazzCash/Easypaisa in Owner Dashboard to show payment numbers here.</div>';
+        billEl.innerHTML =
+          '<div class="relative overflow-hidden rounded-3xl border border-amber-500/40 bg-gradient-to-b from-[#17120a] via-zinc-950 to-zinc-950 shadow-2xl shadow-amber-500/10">' +
+            '<div class="h-1.5 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-orange-500"></div>' +
+            '<div class="p-4 border-b border-dashed border-amber-500/30 flex items-center justify-between gap-2">' +
+              '<div class="flex items-center gap-2.5"><div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-600 text-zinc-950 font-black text-sm flex items-center justify-center shadow-lg shadow-amber-500/25">' + brandInitials + '</div>' +
+              '<div><div class="text-sm font-black text-amber-300 tracking-wide uppercase">' + brandTitle + '</div><div class="text-[10px] text-zinc-400 font-semibold">VIP GUEST RECEIPT • #' + latestOrder.id + '</div></div></div>' +
+              '<div class="text-right"><span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold tracking-wider">' + orderBadge + '</span><div class="text-[10px] text-zinc-500 mt-1">' + latestOrder.time + '</div></div>' +
+            '</div>' +
+            '<div class="p-4 space-y-3.5">' +
+              '<div class="flex items-center justify-between bg-zinc-900/80 border border-zinc-800 rounded-xl px-3 py-2 text-[11px]"><span class="text-zinc-400 font-semibold">Order Status</span><span class="font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span>' + latestOrder.status + '</span></div>' +
+              '<div class="space-y-2"><div class="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500 px-1"><span>Item Details</span><span>Amount</span></div>' +
+                latestOrder.items.map(function(i) {
+                  return '<div class="flex items-center justify-between bg-zinc-900/60 border border-zinc-800/70 rounded-xl px-3 py-2 text-xs"><div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 text-[10px] font-black">' + i.qty + '×</span><span class="text-zinc-100 font-semibold">' + i.name + '</span></div><span class="font-bold text-white">' + formatRs(i.price * i.qty) + '</span></div>';
+                }).join('') +
+              '</div>' + noteBlock +
+              '<div class="rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-orange-500/15 border border-amber-500/40 p-3.5 space-y-1.5">' +
+                (discAmt > 0 ? '<div class="flex justify-between text-xs text-zinc-300"><span>Subtotal</span><span>' + formatRs(subtotal) + '</span></div><div class="flex justify-between text-xs text-emerald-400 font-bold"><span>VIP Discount</span><span>−' + formatRs(discAmt) + '</span></div>' : '') +
+                '<div class="flex items-center justify-between pt-1 ' + (discAmt > 0 ? 'border-t border-amber-500/25' : '') + '"><span class="text-xs font-extrabold uppercase tracking-wider text-amber-200">Total Payable</span><span class="text-xl font-black text-amber-400 tracking-tight">' + formatRs(finalTotal) + '</span></div>' +
+              '</div>' + payInfo +
+              '<button type="button" onclick="printReceipt(' + latestOrder.id + ')" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-zinc-950 text-xs font-black tracking-wide shadow-lg shadow-amber-500/25 active:scale-95 transition-all">' + t('printReceipt') + '</button>' +
+              '<div class="mt-2 pt-3 border-t border-dashed border-amber-500/30"><div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/20 to-orange-500/15 border border-amber-500/40 px-4 py-3 text-center shadow-lg shadow-amber-500/10">' +
+                '<div class="flex items-center justify-center gap-2 text-[10px] text-amber-400/90 font-black tracking-[0.2em] uppercase mb-1"><span class="h-px w-6 bg-gradient-to-r from-transparent to-amber-400/70"></span><span>★ ★ ★</span><span class="h-px w-6 bg-gradient-to-l from-transparent to-amber-400/70"></span></div>' +
+                '<div class="text-xs font-black text-amber-200 tracking-wide">Thank you for dining with</div>' +
+                '<div class="text-sm font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-transparent tracking-wider uppercase mt-0.5">' + brandTitle + '</div>' +
+                '<div class="text-[10px] text-zinc-400 font-semibold mt-1">We hope to serve you again soon ✨</div>' +
+              '</div></div>' +
+            '</div>' +
+          '</div>';
+      }
+    }
+
+    function renderWaiterBanner(elId) {
+      const el = document.getElementById(elId);
+      if (!state.waiterCalls.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      el.classList.remove('hidden');
+      el.innerHTML = state.waiterCalls.map(function(w) {
+        return '<div class="bg-sky-500/15 border border-sky-500/50 rounded-2xl px-4 py-3 flex items-center justify-between gap-2">' +
+          '<div class="text-xs font-bold text-sky-300">🔔 Table ' + w.table + ' called a waiter <span class="opacity-75">(' + w.time + ')</span></div>' +
+          '<button type="button" onclick="dismissWaiter(\'' + w.id + '\')" class="px-3 py-1 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-[11px] font-extrabold">Dismiss</button></div>';
+      }).join('');
+    }
+
+    function renderKDS() {
+      renderWaiterBanner('kds-waiter-alerts');
+      const pending = state.orders.filter(function(o) { return o.status === 'Pending'; });
+      const preparing = state.orders.filter(function(o) { return o.status === 'Preparing'; });
+      const ready = state.orders.filter(function(o) { return o.status === 'Ready'; });
+      document.getElementById('kds-kpi-active').textContent = String(pending.length + preparing.length + ready.length);
+      document.getElementById('kds-kpi-pending').textContent = String(pending.length);
+      document.getElementById('kds-kpi-served').textContent = String(state.servedToday);
+      function cardHtml(o, nextStatus, btnLabel) {
+        const orderBadge = o.orderType === 'Takeaway'
+          ? '<span class="px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[9px] font-bold uppercase">Takeaway</span>'
+          : '<span class="text-amber-400">' + o.table + '</span>';
+        const noteHtml = o.note ? '<div class="bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-xl px-2.5 py-1.5 text-[10px] font-semibold">📝 ' + o.note + '</div>' : '';
+        return '<div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3.5 space-y-2">' +
+          '<div class="flex items-center justify-between"><span class="text-xs font-black text-white">#' + o.id + ' • ' + orderBadge + '</span><span class="text-[10px] text-zinc-400">' + o.time + '</span></div>' +
+          '<div class="text-xs text-zinc-200 space-y-0.5">' + o.items.map(function(i) { return '<div>' + i.qty + '× ' + i.name + '</div>'; }).join('') + '</div>' +
+          noteHtml +
+          '<button type="button" onclick="advanceOrder(' + o.id + ', \'' + nextStatus + '\')" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-extrabold">' + btnLabel + '</button></div>';
+      }
+      document.getElementById('kds-col-pending').innerHTML = pending.length ? pending.map(function(o) { return cardHtml(o, 'Preparing', 'Start Preparing →'); }).join('') : '<div class="text-xs text-zinc-500">No pending orders</div>';
+      document.getElementById('kds-col-preparing').innerHTML = preparing.length ? preparing.map(function(o) { return cardHtml(o, 'Ready', 'Mark Ready ✓'); }).join('') : '<div class="text-xs text-zinc-500">Nothing preparing</div>';
+      document.getElementById('kds-col-ready').innerHTML = ready.length ? ready.map(function(o) { return cardHtml(o, 'Served', 'Mark Served ✓'); }).join('') : '<div class="text-xs text-zinc-500">No orders ready</div>';
+    }
+
+    function renderOwner() {
+      renderWaiterBanner('owner-waiter-alerts');
+      const totalRev = state.orders.reduce(function(sum, o) { return sum + getOrderFinalTotal(o); }, 0);
+      document.getElementById('owner-kpi-orders').textContent = String(state.orders.length);
+      document.getElementById('owner-kpi-revenue').textContent = formatRs(totalRev);
+      document.getElementById('owner-kpi-served').textContent = String(state.servedToday);
+
+      document.getElementById('owner-table-map').innerHTML = TABLES.map(function(tbl) {
+        const hasWaiter = state.waiterCalls.some(function(w) { return w.table === tbl; });
+        const active = state.orders.slice().reverse().find(function(o) { return o.table === tbl && o.status !== 'Served'; });
+        let cls = 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400';
+        let label = 'Free';
+        if (hasWaiter) { cls = 'bg-sky-500/15 border-sky-500/50 text-sky-300'; label = 'Waiter Call'; }
+        else if (active) { cls = 'bg-amber-500/15 border-amber-500/50 text-amber-300'; label = active.status; }
+        return '<div class="rounded-xl border p-3 ' + cls + '"><div class="text-xs font-extrabold">' + tbl + '</div><div class="text-[10px] font-semibold mt-0.5">' + label + '</div></div>';
+      }).join('');
+
+      const listEl = document.getElementById('owner-orders-list');
+      listEl.innerHTML = state.orders.length ? state.orders.slice().reverse().map(function(o) {
+        const subtotal = getOrderTotal(o.items);
+        const discAmt = getOrderDiscount(o);
+        const finalTotal = getOrderFinalTotal(o);
+        const dType = (o.discount && o.discount.type) || 'none';
+        const customVal = (o.discount && o.discount.type === 'custom') ? o.discount.value : '';
+        const typeBadge = o.orderType === 'Takeaway'
+          ? '<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[9px] font-bold uppercase">Takeaway</span>'
+          : '<span class="text-amber-400">' + o.table + '</span>';
+        const noteBadge = o.note ? '<div class="mt-1 inline-block px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-semibold">📝 ' + o.note + '</div>' : '';
+        return '<div class="bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-3 space-y-2 text-xs">' +
+          '<div class="flex items-start justify-between gap-2"><div class="min-w-0">' +
+            '<div class="font-bold text-white flex flex-wrap items-center gap-1.5">Order #' + o.id + ' • ' + typeBadge + ' <span class="text-[10px] text-zinc-400">(' + o.status + ')</span></div>' +
+            '<div class="text-[11px] text-zinc-400 mt-0.5">' + o.items.map(function(i) { return i.qty + '× ' + i.name; }).join(', ') + '</div>' + noteBadge +
+          '</div><div class="flex items-center gap-2 shrink-0"><div class="text-right">' +
+            (discAmt > 0 ? '<div class="text-[10px] text-zinc-500 line-through">' + formatRs(subtotal) + '</div>' : '') +
+            '<div class="font-extrabold text-amber-400">' + formatRs(finalTotal) + '</div></div>' +
+            '<button type="button" onclick="printReceipt(' + o.id + ')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold" title="Print Thermal Receipt">🖨️</button></div></div>' +
+          '<div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-900"><span class="text-[10px] text-zinc-500 font-semibold mr-1">Discount:</span>' +
+            '<button type="button" onclick="setOrderDiscount(' + o.id + ', \'none\', 0)" class="px-2 py-0.5 rounded-md text-[10px] font-bold ' + (dType === 'none' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300') + '">None</button>' +
+            '<button type="button" onclick="setOrderDiscount(' + o.id + ', \'pct10\', 10)" class="px-2 py-0.5 rounded-md text-[10px] font-bold ' + (dType === 'pct10' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300') + '">10%</button>' +
+            '<button type="button" onclick="setOrderDiscount(' + o.id + ', \'pct15\', 15)" class="px-2 py-0.5 rounded-md text-[10px] font-bold ' + (dType === 'pct15' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300') + '">15%</button>' +
+            '<input type="number" min="0" placeholder="Custom Rs." value="' + customVal + '" onchange="setOrderDiscount(' + o.id + ', \'custom\', this.value)" class="w-24 bg-zinc-900 border border-zinc-700 rounded-md px-2 py-0.5 text-[10px] text-white outline-none focus:border-amber-500" /></div></div>';
+      }).join('') : '<div class="text-xs text-zinc-500 text-center py-4">No orders yet.</div>';
+
+      document.getElementById('owner-menu-list').innerHTML = state.menu.map(function(item) {
+        const thumb = item.image
+          ? '<img src="' + item.image + '" alt="' + item.name + '" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-zinc-800" />'
+          : '<div class="w-14 h-14 rounded-xl bg-zinc-800 flex items-center justify-center text-xl shrink-0">' + (item.emoji || '🍽️') + '</div>';
+        return '<div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 flex items-center gap-3">' + thumb +
+          '<div class="flex-1 min-w-0">' +
+            '<div class="flex items-center justify-between gap-2"><h4 class="text-xs font-extrabold text-white truncate">' + item.name + '</h4><span class="text-xs font-extrabold text-amber-400 shrink-0">' + formatRs(item.price) + '</span></div>' +
+            '<div class="text-[10px] text-zinc-400 truncate mt-0.5">' + item.cat + ' • ' + (item.veg ? '🟢 Veg' : '🔴 Non-Veg') + '</div>' +
+            '<div class="flex items-center gap-1.5 mt-2">' +
+              '<button type="button" onclick="toggleStock(\'' + item.id + '\')" class="px-2 py-1 rounded-lg text-[10px] font-bold border ' + (item.inStock ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' : 'bg-zinc-800 border-zinc-700 text-zinc-400') + '">' + (item.inStock ? 'In Stock' : 'Out of Stock') + '</button>' +
+              '<button type="button" onclick="openEditModal(\'' + item.id + '\')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-bold">Edit</button>' +
+              '<button type="button" onclick="deleteItem(\'' + item.id + '\')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[10px] font-bold">Delete</button>' +
+            '</div></div></div>';
+      }).join('');
+
+      const bName = document.getElementById('set-brand-name');
+      if (bName && document.activeElement !== bName) bName.value = state.brandName || 'Spice Villa';
+      const wfName = document.getElementById('set-wifi-name');
+      const wfPass = document.getElementById('set-wifi-pass');
+      if (wfName && document.activeElement !== wfName) wfName.value = state.wifi.name || '';
+      if (wfPass && document.activeElement !== wfPass) wfPass.value = state.wifi.password || '';
+      const accName = document.getElementById('set-acc-name');
+      const waNum = document.getElementById('set-wa-num');
+      const jazzNum = document.getElementById('set-jazz-num');
+      const easyNum = document.getElementById('set-easy-num');
+      if (accName && document.activeElement !== accName) accName.value = state.pay.accountName || '';
+      if (waNum && document.activeElement !== waNum) waNum.value = state.pay.whatsapp || '';
+      if (jazzNum && document.activeElement !== jazzNum) jazzNum.value = state.pay.jazzcash || '';
+      if (easyNum && document.activeElement !== easyNum) easyNum.value = state.pay.easypaisa || '';
+      const autoUrlBox = document.getElementById('auto-public-url-box');
+      if (autoUrlBox) autoUrlBox.textContent = getTableUrl(state.table).replace(/\?table=.*$/, '') || 'Localhost / File';
+    }
+
+    // ==================== HANDLERS ====================
+    window.selectTable = function(tbl) { if (state.guestMode) return; state.table = tbl; renderAll(); };
+    window.changeCart = function(id, delta) {
+      const cart = getCartObj();
+      cart[id] = Math.max(0, (cart[id] || 0) + delta);
+      if (cart[id] === 0) delete cart[id];
+      renderGuest();
+    };
+    window.selectCategory = function(c) { state.cat = c; renderGuest(); };
+    window.setOrderType = function(type) { state.orderType = type; renderGuest(); };
+    window.setOrderDiscount = function(orderId, type, value) {
+      const order = state.orders.find(function(o) { return o.id === orderId; });
+      if (!order) return;
+      order.discount = { type: type, value: Number(value) || 0 };
+      saveOrders(); renderOwner();
+    };
+
+    window.placeOrder = function() {
+      if (state.isPlacingOrder) return;
+      const items = getCartItems();
+      if (!items.length) return;
+      state.isPlacingOrder = true; renderGuest();
+      setTimeout(function() {
+        const order = {
+          id: state.nextId++,
+          table: state.orderType === 'Takeaway' ? 'Takeaway' : state.table,
+          orderType: state.orderType,
+          note: (state.orderNote || '').trim(),
+          discount: { type: 'none', value: 0 },
+          items: items,
+          status: 'Pending',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        state.orders.push(order);
+        state.carts[state.table] = {};
+        state.orderNote = '';
+        state.isPlacingOrder = false;
+        saveOrders();
+        playChime();
+        showToast('Order #' + order.id + ' Placed!', (order.orderType === 'Takeaway' ? 'Takeaway' : 'Table ' + order.table) + ' sent to kitchen', 'emerald');
+        renderAll();
+      }, 1200);
+    };
+
+    window.advanceOrder = function(id, nextStatus) {
+      const order = state.orders.find(function(o) { return o.id === id; });
+      if (!order) return;
+      order.status = nextStatus;
+      if (nextStatus === 'Served') state.servedToday++;
+      saveOrders();
+      showToast('Order #' + id + ' → ' + nextStatus, 'Table ' + order.table + ' updated', 'emerald');
+      renderAll();
+    };
+
+    window.triggerWaiterCall = function() {
+      if (state.waiterCalls.some(function(w) { return w.table === state.table; })) {
+        showToast('Already Called', 'Staff is coming to ' + state.table, 'amber');
+        return;
+      }
+      state.waiterCalls.push({
+        id: 'w' + Date.now(),
+        table: state.table,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      writeJSON(KEYS.WAITER, state.waiterCalls);
+      if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('waiter', { calls: state.waiterCalls });
+      playChime();
+      showToast('Waiter Called!', 'Alert sent for ' + state.table, 'emerald');
+      renderAll();
+    };
+
+    window.dismissWaiter = function(id) {
+      state.waiterCalls = state.waiterCalls.filter(function(w) { return w.id !== id; });
+      writeJSON(KEYS.WAITER, state.waiterCalls);
+      if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('waiter', { calls: state.waiterCalls });
+      renderAll();
+    };
+
+    window.toggleStock = function(id) {
+      const item = state.menu.find(function(m) { return m.id === id; });
+      if (!item) return;
+      item.inStock = !item.inStock;
+      writeJSON(KEYS.MENU, state.menu);
+      if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('menu', { items: state.menu });
+      renderAll();
+    };
+
+    window.deleteItem = function(id) {
+      const item = state.menu.find(function(m) { return m.id === id; });
+      const label = item ? '"' + item.name + '"' : 'this menu item';
+      askConfirm('Delete Menu Item?', 'Remove ' + label + ' from your menu?', function() {
+        state.menu = state.menu.filter(function(m) { return m.id !== id; });
+        writeJSON(KEYS.MENU, state.menu);
+        if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('menu', { items: state.menu });
+        showToast('Item Deleted', 'Menu updated live', 'amber');
+        renderAll();
+      });
+    };
+
+    window.printReceipt = function(orderId) {
+      const o = state.orders.find(function(x) { return x.id === orderId; });
+      if (!o) return;
+      const subtotal = getOrderTotal(o.items);
+      const discAmt = getOrderDiscount(o);
+      const finalTotal = getOrderFinalTotal(o);
+      const area = document.getElementById('print-receipt-area');
+      const tableLine = o.orderType === 'Takeaway' ? 'Takeaway Order' : 'Table ' + o.table;
+      const noteLine = o.note ? '<div style="margin:6px 0;padding:4px 6px;border:1px dashed #000;font-size:11px;"><b>Chef Note:</b> ' + o.note + '</div>' : '';
+      const discLine = discAmt > 0
+        ? '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;"><span>Subtotal</span><span>' + formatRs(subtotal) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:2px;"><span>Discount</span><span>-' + formatRs(discAmt) + '</span></div>'
+        : '';
+      area.innerHTML =
+        '<div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px;">' +
+          '<div style="font-size:18px;font-weight:bold;">' + String(state.brandName || 'Spice Villa').toUpperCase() + '</div>' +
+          '<div style="font-size:11px;">Order #' + o.id + ' | ' + tableLine + '</div>' +
+          '<div style="font-size:10px;">' + new Date().toLocaleString() + '</div></div>' +
+        o.items.map(function(i) {
+          return '<div style="display:flex;justify-content:space-between;font-size:12px;margin:3px 0;"><span>' + i.qty + 'x ' + i.name + '</span><span>' + formatRs(i.price * i.qty) + '</span></div>';
+        }).join('') + noteLine +
+        '<div style="border-top:1px dashed #000;margin-top:8px;padding-top:6px;">' + discLine +
+          '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:bold;margin-top:4px;"><span>TOTAL</span><span>' + formatRs(finalTotal) + '</span></div></div>' +
+        '<div style="text-align:center;margin-top:12px;padding:8px 6px;border-top:2px solid #000;border-bottom:2px solid #000;">' +
+          '<div style="font-size:10px;letter-spacing:2px;font-weight:bold;">*** ★ ***</div>' +
+          '<div style="font-size:12px;font-weight:bold;margin-top:2px;">Thank you for dining with</div>' +
+          '<div style="font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:1px;">' + String(state.brandName || 'Spice Villa').toUpperCase() + '</div>' +
+          '<div style="font-size:10px;margin-top:2px;">Visit Again Soon!</div></div>';
+      window.print();
+    };
+
+    window.printTableQRCards = function() {
+      const area = document.getElementById('print-receipt-area');
+      const cardsHtml = [];
+      for (let i = 0; i < TABLES.length; i++) {
+        const tbl = TABLES[i];
+        const url = getTableUrl(tbl);
+        let qrMarkup;
+        try { qrMarkup = '<div style="width:130px;height:130px;margin:8px auto;">' + window.OfflineQR.toSVG(url, 130) + '</div>'; }
+        catch (e) { qrMarkup = '<div style="width:130px;height:130px;margin:8px auto;border:2px dashed #000;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;">QR ' + tbl + '</div>'; }
+        cardsHtml.push(
+          '<div style="border:2px solid #000;border-radius:12px;padding:12px;text-align:center;page-break-inside:avoid;">' +
+            '<div style="font-size:15px;font-weight:900;letter-spacing:0.5px;">' + String(state.brandName || 'Spice Villa').toUpperCase() + '</div>' +
+            '<div style="font-size:13px;font-weight:800;margin-top:2px;">TABLE ' + tbl + '</div>' + qrMarkup +
+            '<div style="font-size:10px;font-weight:700;margin-top:4px;">Scan to Order • Menu • Pay</div>' +
+            '<div style="font-size:8px;color:#333;margin-top:2px;word-break:break-all;">' + url + '</div></div>'
+        );
+      }
+      area.innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;font-family:Inter,Arial,sans-serif;">' + cardsHtml.join('') + '</div>';
+      setTimeout(function() { window.print(); }, 150);
+    };
+
+    function updateVegButtons() {
+      document.getElementById('veg-btn-true').className = 'px-3 py-1 rounded-lg text-[11px] font-bold ' + (state.editVeg ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400');
+      document.getElementById('veg-btn-false').className = 'px-3 py-1 rounded-lg text-[11px] font-bold ' + (!state.editVeg ? 'bg-rose-500 text-white' : 'bg-zinc-800 text-zinc-400');
+    }
+    function updateModalImgPreview() {
+      const box = document.getElementById('edit-img-preview');
+      const urlVal = document.getElementById('edit-img-url').value.trim();
+      const src = urlVal || state.editImgData;
+      box.innerHTML = src ? '<img src="' + src + '" class="w-full h-full object-cover" />' : '🍽️';
+    }
+    window.openEditModal = function(id) {
+      const isEdit = Boolean(id);
+      const item = isEdit ? state.menu.find(function(m) { return m.id === id; }) : null;
+      document.getElementById('item-modal-title').textContent = isEdit ? 'Edit Menu Item' : 'Add New Menu Item';
+      document.getElementById('edit-id').value = item ? item.id : '';
+      document.getElementById('edit-name').value = item ? item.name : '';
+      document.getElementById('edit-price').value = item ? item.price : '';
+      document.getElementById('edit-cat').value = item ? item.cat : 'Mains';
+      document.getElementById('edit-desc').value = item ? (item.desc || '') : '';
+      document.getElementById('edit-img-url').value = (item && item.image && item.image.indexOf('http') === 0) ? item.image : '';
+      state.editImgData = (item && item.image && item.image.indexOf('data:') === 0) ? item.image : '';
+      state.editVeg = item ? Boolean(item.veg) : false;
+      updateVegButtons(); updateModalImgPreview();
+      document.getElementById('item-modal').classList.remove('hidden');
+    };
+    function closeItemModal() { document.getElementById('item-modal').classList.add('hidden'); }
+
+    function getCartObj() { if (!state.carts[state.table]) state.carts[state.table] = {}; return state.carts[state.table]; }
+    function getCartItems() {
+      const cart = getCartObj();
+      return Object.keys(cart).map(function(id) {
+        const m = state.menu.find(function(x) { return x.id === id; });
+        return m ? { id: m.id, name: m.name, price: Number(m.price) || 0, qty: cart[id] } : null;
+      }).filter(Boolean);
+    }
+    function getOrderTotal(items) { return (items || []).reduce(function(sum, i) { return sum + (Number(i.price) || 0) * (Number(i.qty) || 0); }, 0); }
+    function getOrderDiscount(order) {
+      const sub = getOrderTotal(order.items);
+      const d = order.discount || { type: 'none', value: 0 };
+      if (d.type === 'pct10') return Math.round(sub * 0.10);
+      if (d.type === 'pct15') return Math.round(sub * 0.15);
+      if (d.type === 'custom') return Math.min(sub, Math.max(0, Number(d.value) || 0));
+      return 0;
+    }
+    function getOrderFinalTotal(order) { return Math.max(0, getOrderTotal(order.items) - getOrderDiscount(order)); }
+
+    function showToast(title, msg, tone) {
+      const box = document.getElementById('toast-container');
+      if (!box) return;
+      const cls = tone === 'emerald' ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-amber-500/15 border-amber-500/50 text-amber-300';
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto border rounded-2xl px-3.5 py-2.5 shadow-xl backdrop-blur-md transition-all ' + cls;
+      el.innerHTML = '<div class="text-xs font-extrabold">' + title + '</div><div class="text-[11px] opacity-90">' + msg + '</div>';
+      box.appendChild(el);
+      setTimeout(function() { el.remove(); }, 3000);
+    }
+
+    window.copyText = function(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text || '';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast('Copied!', msg || 'Copied to clipboard.', 'emerald');
+    };
+
+    function playChime() {
+      if (!state.soundOn) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.26);
+      } catch (e) {}
+    }
+
+    function renderSoundButton() {
+      const btn = document.getElementById('sound-toggle-btn');
+      if (!btn) return;
+      btn.textContent = state.soundOn ? '🔔 Sound ON' : '🔕 Sound OFF';
+      btn.className = state.soundOn
+        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] font-bold rounded-xl px-2.5 py-1.5 transition-colors whitespace-nowrap'
+        : 'bg-zinc-900 border border-zinc-700 text-zinc-400 text-[11px] font-bold rounded-xl px-2.5 py-1.5 transition-colors whitespace-nowrap';
+    }
+
+    window.switchView = function(view) {
+      if (state.guestMode && view !== 'guest') return;
+      state.view = view;
+      document.querySelectorAll('.app-view').forEach(function(sec) { sec.classList.toggle('hidden', sec.id !== 'view-' + view); });
+      document.querySelectorAll('.view-btn').forEach(function(btn) {
+        const active = btn.dataset.view === view;
+        btn.classList.toggle('bg-amber-500', active);
+        btn.classList.toggle('text-zinc-950', active);
+        btn.classList.toggle('text-zinc-300', !active);
+      });
+      renderAll();
+    };
+
+    function renderAll() {
+      document.documentElement.classList.toggle('lang-ur', state.lang === 'ur');
+      document.body.classList.toggle('guest-mode', state.guestMode);
+
+      const activeBrand = (state.brandName || 'Spice Villa').trim();
+      document.title = activeBrand + ' — Smart QR Restaurant System';
+      const hBrand = document.getElementById('brand-header-name');
+      if (hBrand) hBrand.textContent = activeBrand;
+      const gBrand = document.getElementById('guest-brand-name');
+      if (gBrand) gBrand.textContent = activeBrand;
+      const lBadge = document.getElementById('brand-logo-badge');
+      if (lBadge) lBadge.textContent = getBrandInitials(activeBrand);
+
+      const sel = document.getElementById('global-table-select');
+      if (sel) sel.value = state.table;
+      const qrTbl = document.getElementById('qr-selected-table');
+      if (qrTbl) qrTbl.textContent = state.table;
+      const gBadge = document.getElementById('guest-table-badge');
+      if (gBadge) gBadge.textContent = 'TABLE ' + state.table;
+      const openLbl = document.getElementById('guest-open-label');
+      if (openLbl) openLbl.textContent = t('openNow');
+      const wTitle = document.getElementById('help-waiter-title');
+      if (wTitle) wTitle.textContent = t('callWaiterTitle');
+      const wDesc = document.getElementById('help-waiter-desc');
+      if (wDesc) wDesc.textContent = t('callWaiterDesc');
+      const wBtn = document.getElementById('help-waiter-btn');
+      if (wBtn) wBtn.textContent = t('callWaiterBtn');
+
+      const activeCount = state.orders.filter(function(o) { return o.status !== 'Served'; }).length;
+      const kBadge = document.getElementById('nav-kds-badge');
+      if (kBadge) { kBadge.textContent = String(activeCount); kBadge.classList.toggle('hidden', activeCount === 0 || state.guestMode); }
+
+      renderSoundButton();
+      renderQRPills();
+      renderEntryQR();
+      renderGuest();
+      renderKDS();
+      renderOwner();
+    }
+
+    function openPinModal() {
+      document.getElementById('pin-input').value = '';
+      document.getElementById('pin-modal').classList.remove('hidden');
+      setTimeout(function() { document.getElementById('pin-input').focus(); }, 50);
+    }
+    function closePinModal() { document.getElementById('pin-modal').classList.add('hidden'); }
+
+    function tryPinUnlock() {
+      const val = document.getElementById('pin-input').value.trim();
+      const expected = String(state.staffPin || DEFAULT_STAFF_PIN);
+      if (val === expected) {
+        closePinModal();
+        state.guestMode = false;
+        state.staffUnlocked = true;
+        showToast('Staff Unlocked', 'Owner/KDS dashboard access enabled.', 'emerald');
+        renderAll();
+        window.switchView('owner');
+      } else {
+        showToast('Wrong PIN', 'Sahi PIN enter karein', 'amber');
+      }
+    }
+
+    function init() {
+      const sel = document.getElementById('global-table-select');
+      sel.innerHTML = TABLES.map(function(tbl) { return '<option value="' + tbl + '">' + tbl + '</option>'; }).join('');
+      sel.addEventListener('change', function(e) { window.selectTable(e.target.value); });
+
+      document.querySelectorAll('.view-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() { window.switchView(btn.dataset.view); });
+      });
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlTable = (params.get('table') || '').toUpperCase();
+        const staffParam = params.get('staff') === '1';
+        if (TABLES.includes(urlTable)) {
+          state.table = urlTable;
+          state.view = 'guest';
+          state.guestMode = !staffParam;
+        }
+      } catch (e) {}
+
+      document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirmModal);
+      document.getElementById('confirm-ok-btn').addEventListener('click', function() {
+        const fn = confirmCallback;
+        closeConfirmModal();
+        if (typeof fn === 'function') fn();
+      });
+
+      document.getElementById('pin-cancel-btn').addEventListener('click', closePinModal);
+      document.getElementById('pin-unlock-btn').addEventListener('click', tryPinUnlock);
+      document.getElementById('pin-input').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); tryPinUnlock(); }
+      });
+
+      let logoTapCount = 0, logoTapTimer = null;
+      function handleSecretTap() {
+        logoTapCount++;
+        clearTimeout(logoTapTimer);
+        logoTapTimer = setTimeout(function() { logoTapCount = 0; }, 1500);
+        if (logoTapCount >= 5) {
+          logoTapCount = 0;
+          openPinModal();
+        }
+      }
+      document.getElementById('brand-logo-badge').addEventListener('click', handleSecretTap);
+      document.getElementById('guest-brand-name').addEventListener('click', handleSecretTap);
+
+      document.getElementById('clear-day-btn').addEventListener('click', function() {
+        askConfirm('Clear Day & Reset to 0?', 'All today\'s orders, revenue, and waiter alerts will be cleared.', function() {
+          state.orders = []; state.nextId = 1; state.servedToday = 0; state.waiterCalls = [];
+          saveOrders(); writeJSON(KEYS.WAITER, state.waiterCalls);
+          if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('waiter', { calls: state.waiterCalls });
+          renderAll();
+          showToast('Day Cleared', 'Orders & Revenue reset to 0.', 'emerald');
+        });
+      });
+
+      document.getElementById('reset-menu-btn').addEventListener('click', function() {
+        askConfirm('Reset Menu to Default?', 'Your custom menu items and prices will be replaced with the 6 default dishes.', function() {
+          state.menu = DEFAULT_MENU.slice();
+          writeJSON(KEYS.MENU, state.menu);
+          if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('menu', { items: state.menu });
+          renderAll();
+          showToast('Menu Reset', 'Default 6 dishes restored.', 'emerald');
+        });
+      });
+
+      document.getElementById('lang-toggle-btn').addEventListener('click', function() {
+        state.lang = state.lang === 'en' ? 'ur' : 'en';
+        try { localStorage.setItem(KEYS.LANG, state.lang); } catch (e) {}
+        renderAll();
+      });
+
+      document.getElementById('sound-toggle-btn').addEventListener('click', function() {
+        state.soundOn = !state.soundOn;
+        try { localStorage.setItem(KEYS.SOUND, state.soundOn ? 'on' : 'off'); } catch (e) {}
+        renderSoundButton();
+        if (state.soundOn) playChime();
+      });
+
+      document.getElementById('print-qr-cards-btn').addEventListener('click', function() { window.printTableQRCards(); });
+
+      document.querySelectorAll('.guest-nav-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() { state.gtab = btn.dataset.gtab; renderGuest(); });
+      });
+
+      document.getElementById('menu-search').addEventListener('input', function(e) { state.search = e.target.value; renderGuest(); });
+
+      document.getElementById('save-brand-btn').addEventListener('click', function() {
+        const val = document.getElementById('set-brand-name').value.trim() || 'Spice Villa';
+        state.brandName = val;
+        writeJSON(KEYS.BRAND, state.brandName);
+        if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('settings', { brandName: state.brandName, wifi: state.wifi, pay: state.pay, publicUrl: state.publicUrl });
+        showToast('Name Updated!', 'App name changed to ' + val, 'emerald');
+        renderAll();
+      });
+
+      document.getElementById('save-wifi-btn').addEventListener('click', function() {
+        state.wifi = { name: document.getElementById('set-wifi-name').value.trim(), password: document.getElementById('set-wifi-pass').value.trim() };
+        writeJSON(KEYS.WIFI, state.wifi);
+        if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('settings', { brandName: state.brandName, wifi: state.wifi, pay: state.pay, publicUrl: state.publicUrl });
+        showToast('WiFi Saved!', 'Updated in Guest Help tab.', 'emerald');
+        renderAll();
+      });
+
+      document.getElementById('save-pay-btn').addEventListener('click', function() {
+        state.pay = { accountName: document.getElementById('set-acc-name').value.trim(), whatsapp: document.getElementById('set-wa-num').value.trim(), jazzcash: document.getElementById('set-jazz-num').value.trim(), easypaisa: document.getElementById('set-easy-num').value.trim() };
+        writeJSON(KEYS.PAY, state.pay);
+        if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('settings', { brandName: state.brandName, wifi: state.wifi, pay: state.pay, publicUrl: state.publicUrl });
+        showToast('Payment & WhatsApp Saved!', 'Synced across app.', 'emerald');
+        renderAll();
+      });
+
+      document.getElementById('send-wa-report-btn').addEventListener('click', function() {
+        const totalRev = state.orders.reduce(function(s, o) { return s + getOrderFinalTotal(o); }, 0);
+        const msg = (state.brandName || 'Spice Villa') + ' Daily Report\nOrders: ' + state.orders.length + '\nServed: ' + state.servedToday + '\nRevenue: ' + formatRs(totalRev);
+        const phone = (state.pay.whatsapp || '').replace(/\D/g, '');
+        window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
+      });
+
+      document.getElementById('export-backup-btn').addEventListener('click', function() {
+        const data = { brandName: state.brandName, publicUrl: state.publicUrl, menu: state.menu, orders: state.orders, nextId: state.nextId, servedToday: state.servedToday, wifi: state.wifi, pay: state.pay, staffPin: state.staffPin };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safeBrand = String(state.brandName || 'spice-villa').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        a.href = url; a.download = safeBrand + '-backup.json'; a.click();
+        URL.revokeObjectURL(url);
+        showToast('Backup Exported', 'Saved ' + safeBrand + '-backup.json', 'emerald');
+      });
+
+      document.getElementById('import-backup-input').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          try {
+            const d = JSON.parse(ev.target.result);
+            if (typeof d.brandName === 'string' && d.brandName.trim()) state.brandName = d.brandName.trim();
+            if (typeof d.staffPin === 'string' && d.staffPin.trim()) state.staffPin = d.staffPin.trim();
+            if (Array.isArray(d.menu)) state.menu = d.menu;
+            if (Array.isArray(d.orders)) state.orders = d.orders;
+            if (typeof d.nextId === 'number') state.nextId = d.nextId;
+            if (typeof d.servedToday === 'number') state.servedToday = d.servedToday;
+            if (d.wifi) state.wifi = d.wifi;
+            if (d.pay) state.pay = d.pay;
+            writeJSON(KEYS.BRAND, state.brandName);
+            writeJSON(KEYS.STAFF_PIN, state.staffPin);
+            writeJSON(KEYS.MENU, state.menu);
+            saveOrders();
+            writeJSON(KEYS.WIFI, state.wifi);
+            writeJSON(KEYS.PAY, state.pay);
+            renderAll();
+            showToast('Backup Restored!', 'All data loaded successfully.', 'emerald');
+          } catch (err) { showToast('Invalid File', 'Could not read JSON backup.', 'amber'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('add-item-btn').addEventListener('click', function() { window.openEditModal(null); });
+      document.getElementById('close-item-modal').addEventListener('click', closeItemModal);
+      document.getElementById('cancel-item-btn').addEventListener('click', closeItemModal);
+      document.getElementById('veg-btn-true').addEventListener('click', function() { state.editVeg = true; updateVegButtons(); });
+      document.getElementById('veg-btn-false').addEventListener('click', function() { state.editVeg = false; updateVegButtons(); });
+      document.getElementById('edit-img-url').addEventListener('input', updateModalImgPreview);
+
+      document.getElementById('edit-img-file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          const img = new Image();
+          img.onload = function() {
+            const maxDim = 400;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            state.editImgData = canvas.toDataURL('image/jpeg', 0.72);
+            document.getElementById('edit-img-url').value = '';
+            updateModalImgPreview();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('item-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const id = document.getElementById('edit-id').value;
+        const urlVal = document.getElementById('edit-img-url').value.trim();
+        const imgFinal = urlVal || state.editImgData || '';
+        const itemObj = {
+          id: id || ('m' + Date.now()),
+          name: document.getElementById('edit-name').value.trim(),
+          price: Number(document.getElementById('edit-price').value) || 0,
+          cat: document.getElementById('edit-cat').value,
+          desc: document.getElementById('edit-desc').value.trim(),
+          veg: state.editVeg,
+          inStock: true,
+          emoji: '🍽️',
+          image: imgFinal
+        };
+        if (id) {
+          const idx = state.menu.findIndex(function(m) { return m.id === id; });
+          if (idx !== -1) {
+            itemObj.inStock = state.menu[idx].inStock;
+            itemObj.emoji = state.menu[idx].emoji || '🍽️';
+            state.menu[idx] = itemObj;
+          }
+        } else { state.menu.push(itemObj); }
+        writeJSON(KEYS.MENU, state.menu);
+        if (window.cloudSync && window.cloudSync.pushState) window.cloudSync.pushState('menu', { items: state.menu });
+        closeItemModal();
+        renderAll();
+        showToast('Item Saved!', itemObj.name + ' updated live.', 'emerald');
+      });
+
+      renderAll();
+      window.switchView(state.view);
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+
+  <!-- FIREBASE SYNC (optional, falls back to localStorage) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const statusBadge = document.getElementById('sync-status-badge');
+    function setSyncBadge(online, text) {
+      if (!statusBadge) return;
+      if (typeof state !== 'undefined' && state.guestMode) {
+        statusBadge.className = 'hidden';
+        return;
+      }
+      statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full ' + (online ? 'bg-emerald-400 live-dot' : 'bg-zinc-500') + '"></span> ' + text;
+      statusBadge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] font-bold ' +
+        (online ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : 'bg-zinc-900 border-zinc-700 text-zinc-400');
+    }
+
+    window.cloudSync = { ready: false, pushState: async function() {} };
+
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) { setSyncBadge(false, 'Local'); return; }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'spice-villa-default';
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) await signInWithCustomToken(auth, __initial_auth_token);
+        else await signInAnonymously(auth);
+        const user = auth.currentUser;
+        if (!user) return;
+
+        const baseRef = (docName) => doc(db, 'artifacts', appId, 'public', 'data', 'spice_villa_sync', docName);
+
+        window.cloudSync = {
+          ready: true,
+          pushState: async function(docName, payload) {
+            if (!auth.currentUser) return;
+            try { await setDoc(baseRef(docName), Object.assign({}, payload, { updatedAt: Date.now() })); }
+            catch (err) { console.warn('Cloud push skipped:', err); }
+          }
+        };
+
+        onSnapshot(baseRef('orders'), (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data();
+          if (Array.isArray(d.orders)) {
+            state.orders = d.orders; state.nextId = d.nextId || 1; state.servedToday = d.servedToday || 0;
+            writeJSON(KEYS.ORDERS, { orders: state.orders, nextId: state.nextId, servedToday: state.servedToday });
+            renderAll();
+          }
+        }, (err) => console.warn('Orders sync error:', err));
+
+        onSnapshot(baseRef('menu'), (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data();
+          if (Array.isArray(d.items)) { state.menu = d.items; writeJSON(KEYS.MENU, state.menu); renderAll(); }
+        }, (err) => console.warn('Menu sync error:', err));
+
+        onSnapshot(baseRef('waiter'), (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data();
+          if (Array.isArray(d.calls)) { state.waiterCalls = d.calls; writeJSON(KEYS.WAITER, state.waiterCalls); renderAll(); }
+        }, (err) => console.warn('Waiter sync error:', err));
+
+        onSnapshot(baseRef('settings'), (snap) => {
+          if (!snap.exists()) return;
+          const d = snap.data();
+          if (typeof d.brandName === 'string' && d.brandName.trim()) { state.brandName = d.brandName.trim(); writeJSON(KEYS.BRAND, state.brandName); }
+          if (typeof d.publicUrl === 'string') { state.publicUrl = d.publicUrl; writeJSON(KEYS.PUBLIC_URL, state.publicUrl); }
+          if (d.wifi) { state.wifi = d.wifi; writeJSON(KEYS.WIFI, state.wifi); }
+          if (d.pay) { state.pay = d.pay; writeJSON(KEYS.PAY, state.pay); }
+          renderAll();
+        }, (err) => console.warn('Settings sync error:', err));
+
+        setSyncBadge(true, 'Live Sync');
+      } catch (e) { setSyncBadge(false, 'Local'); }
+    }
+
+    initCloudSync();
+  </script>
+</body>
+</html>
